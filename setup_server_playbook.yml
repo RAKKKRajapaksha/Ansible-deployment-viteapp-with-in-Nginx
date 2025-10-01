@@ -1,0 +1,91 @@
+---
+- name: Install and configure Nginx for static website hosting
+  hosts: ec2servers
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    user: "ubuntu"
+  become: yes
+
+  tasks:
+    # 1.
+    - name: Install nginx
+      apt:
+        name: nginx
+        state: latest
+        update_cache: yes
+
+    # 2.
+    - name: Add NodeSource Node.js 22 repository
+      shell: curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+      args:
+        executable: /bin/bash
+
+    # 3. 
+    - name: Install Node.js
+      apt:
+        name: nodejs
+        state: present
+        update_cache: yes
+
+    # 4.
+    - name: Verify Node.js version
+      shell: node -v && npm -v
+      register: node_info
+
+    - name: Show installed Node.js & npm version
+      debug:
+        msg: "{{ node_info.stdout }}"
+
+    # 5. 
+    - name: Clone frontend repository
+      ansible.builtin.git:
+        repo: 'https://github.com/RAKKKRajapaksha/react-vite-starter-descriptive.git'
+        dest: /var/www/frontend
+        version: main
+        force: yes
+
+    # 6.
+    - name: Build frontend app
+      shell: |
+        cd /var/www/frontend
+        npm install
+        npm run build
+      args:
+        executable: /bin/bash
+
+    # 7.
+    - name: Remove default nginx configuration
+      file:
+        path: /etc/nginx/sites-available/default
+        state: absent
+
+     # 8.
+    - name: Remove default nginx symlink
+      file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+    
+
+    # 9.
+    - name: Add nginx configuration
+      copy:
+        src: static-site-config
+        dest: /etc/nginx/sites-available/static-site-config
+        owner: "{{ user }}"
+        group: root
+        mode: '0644'
+
+    # 10.
+    - name: Enable website configuration
+      file:
+        src: /etc/nginx/sites-available/static-site-config
+        dest: /etc/nginx/sites-enabled/static-site-config
+        state: link
+        force: yes
+
+    # 11.
+    - name: Restart and enable nginx
+      systemd:
+        name: nginx
+        state: restarted
+        enabled: yes
